@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign Language to Speech</title>
+
+  <!-- Teachable Machine Pose Library -->
+  <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/pose@0.8/dist/teachablemachine-pose.min.js"></script>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      margin: 20px;
+    }
+    #webcam-container {
+      margin: 10px auto;
+    }
+    canvas {
+      border: 2px solid #333;
+      border-radius: 8px;
+    }
+    #gesture {
+      font-size: 1.5rem;
+      margin: 15px 0;
+      font-weight: bold;
+    }
+    input, button {
+      padding: 10px;
+      margin: 5px;
+      font-size: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>Sign Language → Text → Speech</h1>
+
+  <div id="webcam-container"></div>
+  <div id="gesture">-</div>
+
+  <input type="text" id="textInput" placeholder="Type text here" />
+  <button id="speakBtn">Speak</button>
+
+  <script>
+    // Correct URLs for your Teachable Machine model
+    const modelURL = "https://teachablemachine.withgoogle.com/models/wcrGL0K0U/model.json";
+    const metadataURL = "https://teachablemachine.withgoogle.com/models/wcrGL0K0U/metadata.json";
+
+    let model, webcam, maxPredictions;
+
+    async function init() {
+      // Load the model
+      model = await tmPose.load(modelURL, metadataURL);
+      maxPredictions = model.getTotalClasses();
+
+      // Setup webcam
+      const flip = true; // mirror webcam
+      webcam = new tmPose.Webcam(400, 300, flip);
+      await webcam.setup();
+      await webcam.play();
+      document.getElementById("webcam-container").appendChild(webcam.canvas);
+
+      // Start prediction loop
+      window.requestAnimationFrame(loop);
+    }
+
+    async function loop() {
+      webcam.update();
+      await predict();
+      window.requestAnimationFrame(loop);
+    }
+
+    async function predict() {
+      const { pose, posenetOutput } = await model.estimatePose(webcam.canvas);
+      const prediction = await model.predict(posenetOutput);
+
+      let highestProb = 0;
+      let gesture = "-";
+
+      for (let i = 0; i < prediction.length; i++) {
+        const prob = prediction[i].probability;
+        if (prob > highestProb) {
+          highestProb = prob;
+          gesture = prediction[i].className;
+        }
+      }
+
+      document.getElementById("gesture").innerText = gesture;
+
+      // Speak automatically if a gesture is detected
+      if (gesture !== "-" && gesture !== "Nothing") {
+        const utter = new SpeechSynthesisUtterance(gesture);
+        speechSynthesis.speak(utter);
+      }
+    }
+
+    // Text-to-speech button
+    const speakBtn = document.getElementById("speakBtn");
+    speakBtn.addEventListener("click", function () {
+      const text = document.getElementById("textInput").value;
+      if (!text) return;
+      const utter = new SpeechSynthesisUtterance(text);
+      speechSynthesis.speak(utter);
+    });
+
+    // Start app
+    init();
+  </script>
+</body>
+</html>
